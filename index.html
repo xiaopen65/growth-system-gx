@@ -223,7 +223,7 @@ body[data-theme="dark"] [style*="border:1px solid #e5e7eb"]{border-color:var(--b
 </style>
   <link rel="manifest" href="manifest.json?v=3">
   <meta name="theme-color" content="#f5f6f8">
-<meta name="app-version" content="59">
+<meta name="app-version" content="60">
 </head>
 <body>
 <div id="importPopupOverlay" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.55);z-index:246;align-items:center;justify-content:center;padding:16px">
@@ -746,7 +746,13 @@ body[data-theme="dark"] [style*="border:1px solid #e5e7eb"]{border-color:var(--b
 <input type="range" class="sfx-vol" min="0" max="100" step="5" value="100" style="flex:1;min-width:0;accent-color:var(--accent)" oninput="onSfxVolumeInput(this.value)" onchange="previewSfx()">
 <span class="sfx-vol-label" style="font-size:0.85em;color:var(--muted);width:44px;text-align:right">100%</span>
 </div>
+</div><div class="card">
+<h3>🪟 桌面悬浮窗</h3>
+<p style="font-size:0.82em;color:var(--muted);margin:0 0 8px">开一个置顶小窗，随时记录时间；关掉小窗后回这里重新开启。</p>
+<button class="btn btn-sm btn-outline pip-open-btn" onclick="openFloatingRecorder()">开启悬浮窗</button>
+<div class="pip-hint" style="font-size:0.72em;color:var(--muted);margin-top:6px"></div>
 </div>
+
 </div>
 <div class="page" id="page-settings"><div class="card">
 <h3>🎛️ 模式切换</h3>
@@ -826,7 +832,13 @@ body[data-theme="dark"] [style*="border:1px solid #e5e7eb"]{border-color:var(--b
 <input type="range" class="sfx-vol" min="0" max="100" step="5" value="100" style="flex:1;min-width:0;accent-color:var(--accent)" oninput="onSfxVolumeInput(this.value)" onchange="previewSfx()">
 <span class="sfx-vol-label" style="font-size:0.85em;color:var(--muted);width:44px;text-align:right">100%</span>
 </div>
-</div></div>
+</div><div class="card">
+<h3>🪟 桌面悬浮窗</h3>
+<p style="font-size:0.82em;color:var(--muted);margin:0 0 8px">开一个置顶小窗，随时记录时间；关掉小窗后回这里重新开启。</p>
+<button class="btn btn-sm btn-outline pip-open-btn" onclick="openFloatingRecorder()">开启悬浮窗</button>
+<div class="pip-hint" style="font-size:0.72em;color:var(--muted);margin-top:6px"></div>
+</div>
+</div>
 <div class="page" id="page-roulette">
 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
   <button class="btn btn-sm btn-outline" onclick="closeRoulette()">← 返回等级</button>
@@ -1229,15 +1241,15 @@ function addDailyEntry(kind) {
   showToast((kind==="main"?"主线":"日常")+"记录成功"+(deltaPoints>0?"，+"+deltaPoints+" 成长点":""))
 }
 function mergeToLastEntry(){
-  if(!data.dailyLog.length){showToast("没有可合并的记录");return}
+  if(!data.dailyLog.length){showToast("没有可合并的记录");return false}
   var startInput=document.getElementById("dailyStartTime");
   var endInput=document.getElementById("dailyEndTime");
   var startText=startInput.value.trim();
   var endText=endInput.value.trim();
   var duration=parseTimeToMinutes(endText)-parseTimeToMinutes(startText);
-  if(duration<=0){showToast("当前没有未记录的时间");return}
+  if(duration<=0){showToast("当前没有未记录的时间");return false}
   var last=data.dailyLog[data.dailyLog.length-1];
-  if(last.date!==(document.getElementById("dailyDate").value||getLocalDateString())){showToast("上一次记录不在同一天，无法合并");return}
+  if(last.date!==(document.getElementById("dailyDate").value||getLocalDateString())){showToast("上一次记录不在同一天，无法合并");return false}
   var oldEnd=parseTimeToMinutes(last.endTime);
   var newEnd=oldEnd+duration;
   last.endTime=formatMinutesToTime(newEnd);
@@ -1257,7 +1269,7 @@ function mergeToLastEntry(){
   endInput.dataset.manual="0";
   saveData();renderDailyList();updateStats();updateDailyDraftTimes();closeRecordModal();
   playSfx("record");
-  showToast("已合并 "+formatDurationLabel(duration)+" 到上一次"+(last.kind==="main"?"主线":"日常")+"记录"+(dp>0?"，+"+dp+" 成长点":""));
+  showToast("已合并 "+formatDurationLabel(duration)+" 到上一次"+(last.kind==="main"?"主线":"日常")+"记录"+(dp>0?"，+"+dp+" 成长点":""));return true;
 }
 
 function editDailyEntry(idx){openEntryEditModal("main",idx,"")}
@@ -4210,12 +4222,12 @@ function setTheme(name){
   document.body.setAttribute("data-theme",name);
   try{APP_STORAGE.setItem("growth_theme",name)}catch(e){}
   document.querySelectorAll(".theme-btn").forEach(function(b){b.classList.toggle("active",b.getAttribute("data-theme")===name)});
-  showToast("已切换风格");
+  showToast("已切换风格");refreshPipTheme();
 }
 function applyTheme(){
   var t="default";
   try{var s=APP_STORAGE.getItem("growth_theme");if(s)t=s}catch(e){}
-  document.body.setAttribute("data-theme",t);
+  document.body.setAttribute("data-theme",t);refreshPipTheme();
   document.querySelectorAll(".theme-btn").forEach(function(b){b.classList.toggle("active",b.getAttribute("data-theme")===t)});
 }
 function renderAboutCards(){
@@ -4237,7 +4249,180 @@ function forceAppUpdate(){
     Promise.all(jobs).then(done,done);
   }catch(e){done()}
 }
-function init(){applyTheme();syncSfxBtn();syncCampfireBtn();syncSfxVolumeUI();loadSfxSamples();loadData();loadDailyData();migrateSpinHistory();renderDailyTodos();renderTodayPlan();bindDragSort(document.getElementById("dailyTodoList"));var __gl=document.getElementById("dailyTodoListGoal");if(__gl)bindDragSort(__gl);bindDragSort(document.getElementById("questList"));document.getElementById("dailyDate").value=getLocalDateString();var endInput=document.getElementById("dailyEndTime");if(endInput){endInput.addEventListener("input",function(){this.dataset.manual="1";updateDailyDraftTimes()})}var startInput=document.getElementById("dailyStartTime");if(startInput){startInput.addEventListener("input",function(){this.dataset.manual="1";updateDailyDraftTimes()})}var dmEnd=document.getElementById("dailyModeEndTime");if(dmEnd){dmEnd.addEventListener("input",function(){this.dataset.manual="1";updateDailyDraftTimesDaily()})}var dmStart=document.getElementById("dailyModeStartTime");if(dmStart){dmStart.addEventListener("input",function(){this.dataset.manual="1";updateDailyDraftTimesDaily()})}renderDailyList();renderLevelGrid();updateStats();resetQuestForm();renderQuests();renderRouletteTabs();renderRouletteItems();updateDailyDraftTimes();populateFoolTimeSelect();renderFoolTimeUI();renderDailyChallenge();renderDailyModeList();renderGoals();if(document.getElementById("goalList"))bindDragSort(document.getElementById("goalList"));renderModeButtons();applyMode(true);renderDailyChallenge();if(data.dailyChallenge&&data.dailyChallenge.active&&data.dailyChallenge.date===getLocalDateString())openDailyChallengeModal();if(data.foolTime&&data.foolTime.active)openFoolTimeModal()}
+/* ===== 桌面悬浮窗（Document Picture-in-Picture） ===== */
+var pipWin=null;
+function pipSupported(){
+  return typeof window.documentPictureInPicture!=="undefined" && typeof window.documentPictureInPicture.requestWindow==="function";
+}
+function pipEl(id){return (pipWin&&!pipWin.closed)?pipWin.document.getElementById(id):null;}
+function pipThemeVars(){
+  var cs=getComputedStyle(document.body);
+  var names=['--bg','--card','--card-2','--border','--text','--muted','--muted-2','--input-bg','--accent'];
+  var out=['height:100%'];
+  names.forEach(function(n){var v=cs.getPropertyValue(n).trim();if(v)out.push(n+':'+v)});
+  return out.join(';');
+}
+function pipBaseCss(){
+  return '<style>'
+  +'html,body{height:100%;margin:0;overflow:hidden}'
+  +'body{background:var(--card);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}'
+  +'button{font-family:inherit}'
+  +'input,textarea{font-family:inherit;color:var(--text);background:var(--input-bg);border:1px solid var(--border);border-radius:10px;outline:none;box-sizing:border-box}'
+  +'input:focus,textarea:focus{border-color:var(--accent)}'
+  +'.capsule{height:100%;display:flex;align-items:center;gap:10px;padding:0 14px;border:0;background:transparent;color:inherit;cursor:pointer;text-align:left;width:100%}'
+  +'.capsule:hover{background:var(--card-2)}'
+  +'.capsule .ico{font-size:22px;line-height:1;flex:0 0 auto}'
+  +'.capsule .txt{min-width:0}'
+  +'.capsule b{display:block;font-size:15px;line-height:1.2}'
+  +'.capsule small{display:block;font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}'
+  +'.panel{height:100%;box-sizing:border-box;padding:14px;display:flex;flex-direction:column;gap:10px}'
+  +'.head{display:flex;align-items:center;justify-content:space-between}'
+  +'.head b{font-size:15px}'
+  +'.collapse{border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}'
+  +'.collapse:hover{color:var(--text);border-color:var(--accent)}'
+  +'.dur{font-size:26px;font-weight:700;color:var(--accent);line-height:1;margin:2px 0 4px}'
+  +'.times{display:flex;align-items:flex-end;gap:8px}'
+  +'.times label{flex:1;font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:4px;min-width:0}'
+  +'.times input{width:100%;padding:9px 8px;font-size:16px}'
+  +'.arrow{padding-bottom:10px;color:var(--muted)}'
+  +'textarea{width:100%;flex:1;min-height:90px;resize:none;padding:10px;font-size:14px;line-height:1.5}'
+  +'.acts{display:flex;gap:8px}'
+  +'.acts button{flex:1;border:0;border-radius:10px;padding:11px 6px;font-size:14px;font-weight:600;cursor:pointer;color:#fff}'
+  +'.acts .daily{background:#22c55e}'
+  +'.acts .main{background:#f59e0b}'
+  +'.acts button:active{transform:scale(.98)}'
+  +'.merge{border:0;background:transparent;color:var(--muted);font-size:12px;cursor:pointer;padding:2px}'
+  +'.merge:hover{color:var(--text)}'
+  +'.tip{font-size:12px;color:#dc2626;min-height:16px}'
+  +'.ok{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--card);font-size:15px}'
+  +'.ok .big{font-size:30px}'
+  +'</style>';
+}
+function renderPipCapsule(msg){
+  if(!pipWin||pipWin.closed)return;
+  var d=pipWin.document;
+  d.documentElement.style.cssText=pipThemeVars();
+  d.head.innerHTML=pipBaseCss();
+  d.body.innerHTML='<button class="capsule" id="pipCapsule"><span class="ico">🕒</span><span class="txt"><b>记录</b><small>'+(msg?escapeHtml(msg):'点一下记下刚才做了什么')+'</small></span></button>';
+  var c=d.getElementById('pipCapsule');
+  if(c)c.addEventListener('click',function(){expandPipRecorder()});
+}
+function pipDefaults(){
+  var date=getLocalDateString();
+  var start=getLastEndMinutes(date);
+  var nowM=parseTimeToMinutes(getLocalTimeString(new Date()));
+  if(nowM<start)nowM=start;
+  return {start:formatMinutesToTime(start),end:formatMinutesToTime(nowM)};
+}
+function updatePipDur(){
+  var s=pipEl('pipStart'),e=pipEl('pipEnd'),out=pipEl('pipDur');
+  if(!s||!e||!out)return;
+  var mins=Math.max(0,parseTimeToMinutes(e.value)-parseTimeToMinutes(s.value));
+  out.textContent=formatDurationLabel(mins);
+}
+function expandPipRecorder(){
+  if(!pipWin||pipWin.closed)return;
+  playSfx('tap');
+  try{pipWin.resizeTo(400,560);pipWin.focus()}catch(e){}
+  var d=pipWin.document,def=pipDefaults();
+  d.documentElement.style.cssText=pipThemeVars();
+  d.body.innerHTML='<div class="panel">'
+    +'<div class="head"><b>🕒 记录时间段</b><button class="collapse" id="pipCollapse">收起</button></div>'
+    +'<div class="dur" id="pipDur">0分钟</div>'
+    +'<div class="times"><label>开始<input type="time" id="pipStart" value="'+def.start+'"></label><span class="arrow">→</span><label>结束<input type="time" id="pipEnd" value="'+def.end+'"></label></div>'
+    +'<textarea id="pipActions" placeholder="刚才做了什么？只写内容，不用写时间"></textarea>'
+    +'<div class="acts"><button class="daily" id="pipDaily">🟢 日常记录</button><button class="main" id="pipMain">🟠 主线记录</button></div>'
+    +'<button class="merge" id="pipMerge">↩ 合并到上一次记录</button>'
+    +'<div class="tip" id="pipTip"></div>'
+    +'</div>';
+  d.getElementById('pipStart').addEventListener('input',updatePipDur);
+  d.getElementById('pipEnd').addEventListener('input',updatePipDur);
+  d.getElementById('pipCollapse').addEventListener('click',function(){
+    try{pipWin.resizeTo(240,78)}catch(e){}
+    renderPipCapsule('');
+  });
+  d.getElementById('pipDaily').addEventListener('click',function(){pipSave('daily')});
+  d.getElementById('pipMain').addEventListener('click',function(){pipSave('main')});
+  d.getElementById('pipMerge').addEventListener('click',function(){pipMergeLast()});
+  updatePipDur();
+  setTimeout(function(){var t=d.getElementById('pipActions');if(t)t.focus()},80);
+}
+function pipFillMain(start,end,actions){
+  var dateEl=document.getElementById('dailyDate');
+  if(dateEl)dateEl.value=getLocalDateString();
+  var s=document.getElementById('dailyStartTime'),e=document.getElementById('dailyEndTime'),a=document.getElementById('dailyActions');
+  if(s)s.value=start;
+  if(e)e.value=end;
+  if(a)a.value=actions;
+}
+function pipShowDone(mins,kind,headline){
+  if(!pipWin||pipWin.closed)return;
+  var d=pipWin.document;
+  var text=headline||('已记录 '+formatDurationLabel(mins));
+  var ok=d.createElement('div');
+  ok.className='ok';
+  ok.innerHTML='<div class="big">✅</div><div>'+escapeHtml(text)+'</div><div style="font-size:12px;color:var(--muted)">'+(kind==='main'?'主线':'日常')+'</div>';
+  d.body.appendChild(ok);
+  setTimeout(function(){
+    if(!pipWin||pipWin.closed)return;
+    try{pipWin.resizeTo(240,78)}catch(e){}
+    renderPipCapsule(text);
+  },900);
+}
+function pipSave(kind){
+  var s=pipEl('pipStart'),e=pipEl('pipEnd'),a=pipEl('pipActions'),tip=pipEl('pipTip');
+  if(!s||!e||!a)return;
+  var sv=s.value,ev=e.value,text=(a.value||'').trim();
+  if(parseTimeToMinutes(ev)<=parseTimeToMinutes(sv)){if(tip)tip.textContent='结束时间要晚于开始时间';return;}
+  if(!text){if(tip)tip.textContent='写一下刚才做了什么';a.focus();return;}
+  if(tip)tip.textContent='';
+  pipFillMain(sv,ev,text);
+  addDailyEntry(kind);
+  pipShowDone(parseTimeToMinutes(ev)-parseTimeToMinutes(sv),kind);
+}
+function pipMergeLast(){
+  var s=pipEl('pipStart'),e=pipEl('pipEnd'),tip=pipEl('pipTip');
+  if(!s||!e)return;
+  var sv=s.value,ev=e.value;
+  if(parseTimeToMinutes(ev)<=parseTimeToMinutes(sv)){if(tip)tip.textContent='结束时间要晚于开始时间';return;}
+  if(tip)tip.textContent='';
+  pipFillMain(sv,ev,'');
+  var merged=mergeToLastEntry();
+  if(merged){pipShowDone(parseTimeToMinutes(ev)-parseTimeToMinutes(sv),'daily','已合并 '+formatDurationLabel(parseTimeToMinutes(ev)-parseTimeToMinutes(sv)));}
+  else if(tip){tip.textContent='没有可合并的同日记录';}
+}
+function syncPipButtons(){
+  var supported=pipSupported();
+  var open=!!(pipWin&&!pipWin.closed);
+  document.querySelectorAll('.pip-open-btn').forEach(function(b){
+    if(!supported){b.textContent='仅电脑版 Edge / Chrome 支持';b.disabled=true;b.style.opacity='.6'}
+    else{b.disabled=false;b.style.opacity='';b.textContent=open?'悬浮窗已开启':'开启悬浮窗'}
+  });
+  document.querySelectorAll('.pip-hint').forEach(function(h){
+    h.textContent=supported?(open?'悬浮窗已开启，可直接在屏幕上使用':'开一个置顶小窗，随时记录；主页面保持打开即可'):'手机端不支持悬浮窗，请用电脑版 Edge / Chrome';
+  });
+}
+function refreshPipTheme(){
+  if(pipWin&&!pipWin.closed){pipWin.document.documentElement.style.cssText=pipThemeVars();}
+}
+function openFloatingRecorder(){
+  if(!pipSupported()){showToast('当前浏览器不支持悬浮窗，请用电脑版 Edge / Chrome');return;}
+  if(pipWin&&!pipWin.closed){try{pipWin.focus()}catch(e){};return;}
+  var req;
+  try{req=window.documentPictureInPicture.requestWindow({width:240,height:78,disallowReturnToOpener:true,preferInitialWindowPlacement:true})}catch(e){showToast('悬浮窗开启失败：'+(e&&e.message?e.message:'请重试'));return}
+  req.then(function(w){
+    pipWin=w;
+    try{w.document.title='记录'}catch(e){}
+    renderPipCapsule('');
+    w.addEventListener('pagehide',function(){pipWin=null;syncPipButtons()});
+    syncPipButtons();
+    playSfx('tap');
+  }).catch(function(err){
+    showToast('悬浮窗开启失败：'+((err&&err.message)||'请重试'));
+  });
+}
+
+function init(){applyTheme();syncSfxBtn();syncPipButtons();syncCampfireBtn();syncSfxVolumeUI();loadSfxSamples();loadData();loadDailyData();migrateSpinHistory();renderDailyTodos();renderTodayPlan();bindDragSort(document.getElementById("dailyTodoList"));var __gl=document.getElementById("dailyTodoListGoal");if(__gl)bindDragSort(__gl);bindDragSort(document.getElementById("questList"));document.getElementById("dailyDate").value=getLocalDateString();var endInput=document.getElementById("dailyEndTime");if(endInput){endInput.addEventListener("input",function(){this.dataset.manual="1";updateDailyDraftTimes()})}var startInput=document.getElementById("dailyStartTime");if(startInput){startInput.addEventListener("input",function(){this.dataset.manual="1";updateDailyDraftTimes()})}var dmEnd=document.getElementById("dailyModeEndTime");if(dmEnd){dmEnd.addEventListener("input",function(){this.dataset.manual="1";updateDailyDraftTimesDaily()})}var dmStart=document.getElementById("dailyModeStartTime");if(dmStart){dmStart.addEventListener("input",function(){this.dataset.manual="1";updateDailyDraftTimesDaily()})}renderDailyList();renderLevelGrid();updateStats();resetQuestForm();renderQuests();renderRouletteTabs();renderRouletteItems();updateDailyDraftTimes();populateFoolTimeSelect();renderFoolTimeUI();renderDailyChallenge();renderDailyModeList();renderGoals();if(document.getElementById("goalList"))bindDragSort(document.getElementById("goalList"));renderModeButtons();applyMode(true);renderDailyChallenge();if(data.dailyChallenge&&data.dailyChallenge.active&&data.dailyChallenge.date===getLocalDateString())openDailyChallengeModal();if(data.foolTime&&data.foolTime.active)openFoolTimeModal()}
 init();renderAboutCards();setInterval(updateDailyDraftTimes,1000);setInterval(updateDailyDraftTimesDaily,1000);setInterval(tickDailyChallenge,250);setInterval(tickFoolTime,250);
 
 // ==== 云端账号同步 ====
