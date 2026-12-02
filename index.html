@@ -223,7 +223,7 @@ body[data-theme="dark"] [style*="border:1px solid #e5e7eb"]{border-color:var(--b
 </style>
   <link rel="manifest" href="manifest.json?v=3">
   <meta name="theme-color" content="#f5f6f8">
-<meta name="app-version" content="64">
+<meta name="app-version" content="65">
 </head>
 <body>
 <div id="importPopupOverlay" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.55);z-index:246;align-items:center;justify-content:center;padding:16px">
@@ -4301,7 +4301,6 @@ function forceAppUpdate(){
 }
 /* ===== 桌面悬浮窗（Document Picture-in-Picture） ===== */
 var pipWin=null;
-var pipAnchor=null;
 function pipSupported(){
   return typeof window.documentPictureInPicture!=="undefined" && typeof window.documentPictureInPicture.requestWindow==="function";
 }
@@ -4495,15 +4494,21 @@ function pipQuickChoose(i){
   var p=pipEl('pipQuickPanel');if(p)p.style.display='none';
   pipSave(it.kind);
 }
+function pipPlaceAt(x,y){
+  if(!pipWin||pipWin.closed)return;
+  try{pipWin.moveTo(x,y)}catch(e){}
+  try{pipWin.eval('try{window.moveTo('+Math.round(x)+','+Math.round(y)+')}catch(e){}')}catch(e){}
+}
 function pipSetSize(w,h){
   if(!pipWin||pipWin.closed)return;
   try{
-    var x=pipWin.screenX,y=pipWin.screenY;
-    if(w>300){if(!pipAnchor)pipAnchor={x:x,y:y};}
+    var oldX=pipWin.screenX,oldY=pipWin.screenY,oldW=pipWin.outerWidth||w;
+    var rightX=(w<=300&&oldW>w)?Math.max(0,oldX+oldW-w):null;
     pipWin.resizeTo(w,h);
-    if(w<=300&&pipAnchor){
-      var ax=pipAnchor.x,ay=pipAnchor.y;pipAnchor=null;
-      if(ax||ay){setTimeout(function(){if(pipWin&&!pipWin.closed){try{pipWin.moveTo(ax,ay)}catch(e){}}},30);}
+    if(rightX!==null){
+      [0,30,80,160,320,600].forEach(function(delay){
+        setTimeout(function(){if(pipWin&&!pipWin.closed)pipPlaceAt(rightX,oldY)},delay);
+      });
     }
   }catch(e){}
 }
@@ -4527,7 +4532,7 @@ function openFloatingRecorder(){
   var req;
   try{req=window.documentPictureInPicture.requestWindow({width:240,height:78,disallowReturnToOpener:true})}catch(e){showToast('悬浮窗开启失败：'+(e&&e.message?e.message:'请重试'));return}
   req.then(function(w){
-    pipWin=w;pipAnchor=null;
+    pipWin=w;
     try{w.document.title='记录'}catch(e){}
     renderPipCapsule('');
     w.addEventListener('pagehide',function(){pipWin=null;syncPipButtons()});
