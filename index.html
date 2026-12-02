@@ -223,7 +223,7 @@ body[data-theme="dark"] [style*="border:1px solid #e5e7eb"]{border-color:var(--b
 </style>
   <link rel="manifest" href="manifest.json?v=3">
   <meta name="theme-color" content="#f5f6f8">
-<meta name="app-version" content="60">
+<meta name="app-version" content="61">
 </head>
 <body>
 <div id="importPopupOverlay" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.55);z-index:246;align-items:center;justify-content:center;padding:16px">
@@ -332,7 +332,11 @@ body[data-theme="dark"] [style*="border:1px solid #e5e7eb"]{border-color:var(--b
       <div class="time-next" id="dailyNextHint"></div>
     </div>
     <div class="form-row" style="margin-bottom:6px"><label>做了什么</label><textarea id="dailyActions" placeholder="只写内容，不用写时间..."></textarea></div>
-    <button class="btn btn-sm btn-outline" style="margin-top:0;width:100%" onclick="mergeToLastEntry()">↩ 合并到上一次记录</button>
+    <div style="display:flex;gap:8px;margin-top:0">
+      <button class="btn btn-sm btn-outline" style="flex:1;min-width:0;padding:8px 6px" onclick="mergeToLastEntry()">↩ 合并到上一次</button>
+      <button class="btn btn-sm btn-outline" style="flex:1;min-width:0;padding:8px 6px" onclick="toggleQuickRecord()">⚡ 快捷记录</button>
+    </div>
+    <div id="quickRecordPanel" style="display:none;margin-top:8px;border:1px dashed var(--border);border-radius:10px;padding:8px;max-height:240px;overflow-y:auto"></div>
     <div class="record-actions"><button class="record-btn daily" style="flex:1;min-width:0;padding:8px 10px;font-size:0.8em" onclick="addDailyEntry('daily')">🟢 日常记录</button><button class="record-btn main" style="flex:1;min-width:0;padding:8px 10px;font-size:0.8em" onclick="addDailyEntry('main')">🟠 主线记录</button></div>
   </div>
 </div>
@@ -351,7 +355,7 @@ body[data-theme="dark"] [style*="border:1px solid #e5e7eb"]{border-color:var(--b
       </div>
     </div>
     <div class="form-row" style="margin-bottom:6px"><label>做了什么</label><textarea id="dailyModeActions" placeholder="只写内容，不用写时间..."></textarea></div>
-    <button class="btn btn-sm btn-outline" style="margin-top:0;width:100%" onclick="mergeToLastDailyRecord()">↩ 合并到上一次记录</button>
+    <button class="btn btn-sm btn-outline" style="margin-top:0;width:100%" onclick="mergeToLastDailyRecord()">↩ 合并到上一次</button>
     <div class="record-actions"><button class="record-btn daily" style="flex:1;min-width:0;padding:8px 10px;font-size:0.8em" onclick="addDailyModeRecord()">🟢 日常记录</button></div>
   </div>
 </div>
@@ -1207,6 +1211,7 @@ function renderDailyList() {
 }
 function openRecordModal() {
   var ov=document.getElementById("recordOverlay");
+  var qp=document.getElementById("quickRecordPanel");if(qp)qp.style.display="none";
   if(!ov)return;
   playSfx("tap");
   updateDailyDraftTimes();
@@ -1272,6 +1277,49 @@ function mergeToLastEntry(){
   showToast("已合并 "+formatDurationLabel(duration)+" 到上一次"+(last.kind==="main"?"主线":"日常")+"记录"+(dp>0?"，+"+dp+" 成长点":""));return true;
 }
 
+var quickRecordTab='todo';
+var quickRecordList=[];
+function getQuickRecordItems(tab){
+  if(tab==='quest'){
+    return (data.mainQuests||[]).filter(function(q){return !q.done}).map(function(q){
+      return {text:q.title||'',kind:'main',meta:(q.category||'')+(q.points?' · '+q.points+'点':'')};
+    }).filter(function(x){return x.text});
+  }
+  return (data.dailyTodos||[]).filter(function(t){return !t.done}).map(function(t){
+    return {text:t.text||t.title||'',kind:'daily',meta:(t.when&&t.when.type==='time'&&t.when.time)?('⏰ '+t.when.time):''};
+  }).filter(function(x){return x.text});
+}
+function toggleQuickRecord(){
+  var p=document.getElementById('quickRecordPanel');if(!p)return;
+  if(p.style.display==='block'){p.style.display='none';return;}
+  quickRecordTab='todo';renderQuickRecordPanel();p.style.display='block';
+}
+function setQuickRecordTab(tab){quickRecordTab=tab;renderQuickRecordPanel();}
+function renderQuickRecordPanel(){
+  var p=document.getElementById('quickRecordPanel');if(!p)return;
+  quickRecordList=getQuickRecordItems(quickRecordTab);
+  var html='<div style="display:flex;gap:6px;margin-bottom:8px">'
+    +'<button type="button" class="btn btn-sm '+(quickRecordTab==='todo'?'':'btn-outline')+'" style="flex:1;padding:5px 6px;font-size:0.76em" onclick="setQuickRecordTab(\'todo\')">📝 待办</button>'
+    +'<button type="button" class="btn btn-sm '+(quickRecordTab==='quest'?'':'btn-outline')+'" style="flex:1;padding:5px 6px;font-size:0.76em" onclick="setQuickRecordTab(\'quest\')">🎯 主线任务</button>'
+    +'</div>';
+  if(!quickRecordList.length){
+    html+='<div style="color:var(--muted);font-size:0.78em;padding:6px 2px">'+(quickRecordTab==='todo'?'今天没有未完成的待办':'没有未完成的主线任务')+'</div>';
+  }else{
+    quickRecordList.forEach(function(it,i){
+      html+='<button type="button" class="btn btn-sm btn-outline" style="display:block;width:100%;text-align:left;margin-bottom:6px;padding:7px 9px;font-size:0.78em;line-height:1.4" onclick="quickRecordChoose('+i+')">'
+        +'<span style="display:block;font-weight:600">'+escapeHtml(it.text)+'</span>'
+        +(it.meta?'<span style="display:block;font-size:0.8em;color:var(--muted);margin-top:2px">'+escapeHtml(it.meta)+'</span>':'')
+        +'</button>';
+    });
+  }
+  p.innerHTML=html;
+}
+function quickRecordChoose(i){
+  var it=quickRecordList[i];if(!it)return;
+  var p=document.getElementById('quickRecordPanel');if(p)p.style.display='none';
+  var a=document.getElementById('dailyActions');if(a)a.value=it.text;
+  addDailyEntry(it.kind);
+}
 function editDailyEntry(idx){openEntryEditModal("main",idx,"")}
 function deleteDaily(i){if(confirm("确定删除？")){var item=data.dailyLog[i];if(item){var oldMM=data.mainMinutesTotal||0,oldDM=data.dailyMinutesTotal||0;data.dailyLog.splice(i,1);if(item.kind==="main"){recalcMainMinutesTotal();var dp=Math.floor((data.mainMinutesTotal||0)/60)-Math.floor(oldMM/60);if(dp!==0)data.balance=(data.balance||0)+dp}else{recalcDailyMinutesTotal();var dp=Math.floor((data.dailyMinutesTotal||0)/1200)-Math.floor(oldDM/1200);if(dp!==0)data.balance=(data.balance||0)+dp}}else{data.dailyLog.splice(i,1)}saveData();renderDailyList();updateStats();updateDailyDraftTimes();showToast("已删除")}}
 
@@ -4251,6 +4299,7 @@ function forceAppUpdate(){
 }
 /* ===== 桌面悬浮窗（Document Picture-in-Picture） ===== */
 var pipWin=null;
+var pipAnchor=null;
 function pipSupported(){
   return typeof window.documentPictureInPicture!=="undefined" && typeof window.documentPictureInPicture.requestWindow==="function";
 }
@@ -4265,7 +4314,7 @@ function pipThemeVars(){
 function pipBaseCss(){
   return '<style>'
   +'html,body{height:100%;margin:0;overflow:hidden}'
-  +'body{background:var(--card);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}'
+  +'body{position:relative;background:var(--card);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}'
   +'button{font-family:inherit}'
   +'input,textarea{font-family:inherit;color:var(--text);background:var(--input-bg);border:1px solid var(--border);border-radius:10px;outline:none;box-sizing:border-box}'
   +'input:focus,textarea:focus{border-color:var(--accent)}'
@@ -4296,6 +4345,21 @@ function pipBaseCss(){
   +'.tip{font-size:12px;color:#dc2626;min-height:16px}'
   +'.ok{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--card);font-size:15px}'
   +'.ok .big{font-size:30px}'
+  +'.mini-row{display:flex;gap:8px}'
+  +'.mini-row .merge{flex:1;border:1px solid var(--border);border-radius:8px;padding:6px 4px;font-size:12px;background:transparent;color:var(--muted);cursor:pointer}'
+  +'.mini-row .merge:hover{color:var(--text);border-color:var(--accent)}'
+  +'.qpanel{display:none;position:absolute;left:10px;right:10px;bottom:10px;max-height:330px;overflow:auto;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:6}'
+  +'.qhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}'
+  +'.qhead b{font-size:13px}'
+  +'.qclose{border:0;background:transparent;color:var(--muted);font-size:18px;line-height:1;cursor:pointer}'
+  +'.qtabs{display:flex;gap:6px;margin-bottom:8px}'
+  +'.qtab{flex:1;border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:8px;padding:5px 4px;font-size:11px;cursor:pointer}'
+  +'.qtab.on{background:var(--accent);border-color:var(--accent);color:#fff}'
+  +'.qitem{display:block;width:100%;text-align:left;border:1px solid var(--border);background:transparent;color:var(--text);border-radius:8px;padding:7px 9px;margin-bottom:6px;cursor:pointer;font-size:12px;line-height:1.4}'
+  +'.qitem:hover{border-color:var(--accent)}'
+  +'.qitem .qt{display:block;font-weight:600}'
+  +'.qitem .qm{display:block;font-size:10px;color:var(--muted);margin-top:2px}'
+  +'.qempty{font-size:11px;color:var(--muted);padding:4px 2px}'
   +'</style>';
 }
 function renderPipCapsule(msg){
@@ -4323,7 +4387,7 @@ function updatePipDur(){
 function expandPipRecorder(){
   if(!pipWin||pipWin.closed)return;
   playSfx('tap');
-  try{pipWin.resizeTo(400,560);pipWin.focus()}catch(e){}
+  pipSetSize(400,560);try{pipWin.focus()}catch(e){}
   var d=pipWin.document,def=pipDefaults();
   d.documentElement.style.cssText=pipThemeVars();
   d.body.innerHTML='<div class="panel">'
@@ -4332,18 +4396,20 @@ function expandPipRecorder(){
     +'<div class="times"><label>开始<input type="time" id="pipStart" value="'+def.start+'"></label><span class="arrow">→</span><label>结束<input type="time" id="pipEnd" value="'+def.end+'"></label></div>'
     +'<textarea id="pipActions" placeholder="刚才做了什么？只写内容，不用写时间"></textarea>'
     +'<div class="acts"><button class="daily" id="pipDaily">🟢 日常记录</button><button class="main" id="pipMain">🟠 主线记录</button></div>'
-    +'<button class="merge" id="pipMerge">↩ 合并到上一次记录</button>'
+    +'<div class="mini-row"><button class="merge" id="pipMerge">↩ 合并到上一次</button><button class="merge" id="pipQuick">⚡ 快捷记录</button></div>'
+    +'<div class="qpanel" id="pipQuickPanel"></div>'
     +'<div class="tip" id="pipTip"></div>'
     +'</div>';
   d.getElementById('pipStart').addEventListener('input',updatePipDur);
   d.getElementById('pipEnd').addEventListener('input',updatePipDur);
   d.getElementById('pipCollapse').addEventListener('click',function(){
-    try{pipWin.resizeTo(240,78)}catch(e){}
+    pipSetSize(240,78)
     renderPipCapsule('');
   });
   d.getElementById('pipDaily').addEventListener('click',function(){pipSave('daily')});
   d.getElementById('pipMain').addEventListener('click',function(){pipSave('main')});
   d.getElementById('pipMerge').addEventListener('click',function(){pipMergeLast()});
+  d.getElementById('pipQuick').addEventListener('click',function(){pipToggleQuick()});
   updatePipDur();
   setTimeout(function(){var t=d.getElementById('pipActions');if(t)t.focus()},80);
 }
@@ -4365,7 +4431,7 @@ function pipShowDone(mins,kind,headline){
   d.body.appendChild(ok);
   setTimeout(function(){
     if(!pipWin||pipWin.closed)return;
-    try{pipWin.resizeTo(240,78)}catch(e){}
+    pipSetSize(240,78)
     renderPipCapsule(text);
   },900);
 }
@@ -4391,6 +4457,54 @@ function pipMergeLast(){
   if(merged){pipShowDone(parseTimeToMinutes(ev)-parseTimeToMinutes(sv),'daily','已合并 '+formatDurationLabel(parseTimeToMinutes(ev)-parseTimeToMinutes(sv)));}
   else if(tip){tip.textContent='没有可合并的同日记录';}
 }
+var pipQuickTab='todo';
+var pipQuickList=[];
+function pipToggleQuick(){
+  var p=pipEl('pipQuickPanel');if(!p)return;
+  if(p.style.display==='block'){p.style.display='none';return;}
+  renderPipQuick('todo');
+}
+function renderPipQuick(tab){
+  pipQuickTab=tab;pipQuickList=getQuickRecordItems(tab);
+  var p=pipEl('pipQuickPanel');if(!p)return;
+  var d=pipWin.document;
+  var items='';
+  if(!pipQuickList.length){
+    items='<div class="qempty">'+(tab==='todo'?'今天没有未完成的待办':'没有未完成的主线任务')+'</div>';
+  }else{
+    pipQuickList.forEach(function(it,i){
+      items+='<button type="button" class="qitem" data-i="'+i+'"><span class="qt">'+escapeHtml(it.text)+'</span>'+(it.meta?'<span class="qm">'+escapeHtml(it.meta)+'</span>':'')+'</button>';
+    });
+  }
+  p.innerHTML='<div class="qhead"><b>⚡ 快捷记录</b><button type="button" class="qclose" id="pipQClose">×</button></div>'
+    +'<div class="qtabs"><button type="button" class="qtab'+(tab==='todo'?' on':'')+'" id="pipQTabTodo">📝 待办</button><button type="button" class="qtab'+(tab==='quest'?' on':'')+'" id="pipQTabQuest">🎯 主线任务</button></div>'
+    +items;
+  p.style.display='block';
+  d.getElementById('pipQClose').addEventListener('click',function(){p.style.display='none'});
+  d.getElementById('pipQTabTodo').addEventListener('click',function(){renderPipQuick('todo')});
+  d.getElementById('pipQTabQuest').addEventListener('click',function(){renderPipQuick('quest')});
+  p.querySelectorAll('.qitem').forEach(function(el){
+    el.addEventListener('click',function(){pipQuickChoose(parseInt(el.getAttribute('data-i'),10))});
+  });
+}
+function pipQuickChoose(i){
+  var it=pipQuickList[i];if(!it)return;
+  var a=pipEl('pipActions');if(a)a.value=it.text;
+  var p=pipEl('pipQuickPanel');if(p)p.style.display='none';
+  pipSave(it.kind);
+}
+function pipSetSize(w,h){
+  if(!pipWin||pipWin.closed)return;
+  try{
+    var x=pipWin.screenX,y=pipWin.screenY;
+    if(w>300){if(!pipAnchor)pipAnchor={x:x,y:y};}
+    pipWin.resizeTo(w,h);
+    if(w<=300&&pipAnchor){
+      var ax=pipAnchor.x,ay=pipAnchor.y;pipAnchor=null;
+      setTimeout(function(){if(pipWin&&!pipWin.closed){try{pipWin.moveTo(ax,ay)}catch(e){}}},30);
+    }
+  }catch(e){}
+}
 function syncPipButtons(){
   var supported=pipSupported();
   var open=!!(pipWin&&!pipWin.closed);
@@ -4409,9 +4523,9 @@ function openFloatingRecorder(){
   if(!pipSupported()){showToast('当前浏览器不支持悬浮窗，请用电脑版 Edge / Chrome');return;}
   if(pipWin&&!pipWin.closed){try{pipWin.focus()}catch(e){};return;}
   var req;
-  try{req=window.documentPictureInPicture.requestWindow({width:240,height:78,disallowReturnToOpener:true,preferInitialWindowPlacement:true})}catch(e){showToast('悬浮窗开启失败：'+(e&&e.message?e.message:'请重试'));return}
+  try{req=window.documentPictureInPicture.requestWindow({width:240,height:78,disallowReturnToOpener:true})}catch(e){showToast('悬浮窗开启失败：'+(e&&e.message?e.message:'请重试'));return}
   req.then(function(w){
-    pipWin=w;
+    pipWin=w;pipAnchor=null;
     try{w.document.title='记录'}catch(e){}
     renderPipCapsule('');
     w.addEventListener('pagehide',function(){pipWin=null;syncPipButtons()});
